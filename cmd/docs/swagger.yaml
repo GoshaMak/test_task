@@ -1,0 +1,565 @@
+definitions:
+  common.Role:
+    enum:
+    - 0
+    - 1
+    type: integer
+    x-enum-varnames:
+    - UserRole
+    - AdminRole
+  dto.BookingDTO:
+    properties:
+      conferenceLink:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      slotId:
+        type: string
+      status:
+        type: string
+      userId:
+        type: string
+    type: object
+  dto.CancelBookingResponse:
+    properties:
+      booking:
+        $ref: '#/definitions/dto.BookingDTO'
+    type: object
+  dto.CreateBookingRequest:
+    properties:
+      createConferenceLink:
+        type: boolean
+      slotId:
+        type: string
+    type: object
+  dto.CreateBookingResponse:
+    properties:
+      booking:
+        $ref: '#/definitions/dto.BookingDTO'
+    type: object
+  dto.CreateRoomRequest:
+    properties:
+      capacity:
+        type: integer
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  dto.CreateRoomResponse:
+    properties:
+      room:
+        $ref: '#/definitions/dto.RoomDTO'
+    type: object
+  dto.CreateScheduleResponse:
+    properties:
+      schedule:
+        $ref: '#/definitions/dto.ScheduleDTO'
+    type: object
+  dto.DummyLoginRequest:
+    properties:
+      role:
+        type: string
+    type: object
+  dto.ListBookingsResponse:
+    properties:
+      bookings:
+        items:
+          $ref: '#/definitions/dto.BookingDTO'
+        type: array
+      pagination:
+        $ref: '#/definitions/dto.PaginationDTO'
+    type: object
+  dto.ListMyBookingsResponse:
+    properties:
+      bookings:
+        items:
+          $ref: '#/definitions/dto.BookingDTO'
+        type: array
+    type: object
+  dto.ListRoomsResponse:
+    properties:
+      rooms:
+        items:
+          $ref: '#/definitions/dto.RoomDTO'
+        type: array
+    type: object
+  dto.ListSlotsResponse:
+    properties:
+      slots:
+        items:
+          $ref: '#/definitions/dto.SlotDTO'
+        type: array
+    type: object
+  dto.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    type: object
+  dto.PaginationDTO:
+    properties:
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dto.RegisterUserRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+      role:
+        type: string
+    type: object
+  dto.RegisterUserResponse:
+    properties:
+      user:
+        $ref: '#/definitions/dto.UserDTO'
+    type: object
+  dto.RoomDTO:
+    properties:
+      capacity:
+        type: integer
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  dto.ScheduleDTO:
+    properties:
+      daysOfWeek:
+        items:
+          type: integer
+        type: array
+      endTime:
+        type: string
+      id:
+        type: string
+      roomId:
+        type: string
+      startTime:
+        type: string
+    type: object
+  dto.SlotDTO:
+    properties:
+      end:
+        type: string
+      id:
+        type: string
+      roomId:
+        type: string
+      start:
+        type: string
+    type: object
+  dto.UserDTO:
+    properties:
+      created_at:
+        type: string
+      email:
+        type: string
+      id:
+        type: string
+      role:
+        $ref: '#/definitions/common.Role'
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  title: room booking
+paths:
+  /_info:
+    get:
+      description: check status
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+      summary: status
+      tags:
+      - health check
+  /bookings/{bookingId}/cancel:
+    post:
+      description: |-
+        Доступно только роли user. Пользователь может отменить только свою бронь.
+        Операция **идемпотентна**: повторный вызов на уже отменённой брони не является// @Description        и возвращает 200 с актуальным состоянием брони (status: cancelled).
+        При попытке отменить чужую бронь — 403.
+        При отсутствии брони с указанным ID — 404.
+      parameters:
+      - description: Идентификатор брони
+        format: uuid
+        in: path
+        name: bookingId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Бронь отменена (или уже была отменена ранее)
+          schema:
+            $ref: '#/definitions/dto.CancelBookingResponse'
+        "401":
+          description: Не авторизован
+        "403":
+          description: Не своя бронь или роль не user
+        "404":
+          description: Бронь не найдена
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Отменить бронь (только своя бронь, только user)
+      tags:
+      - Bookings
+  /bookings/create:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Доступно только роли user. Администратор не может создавать брони (403).
+        `userId` берётся из JWT-токена, а не из тела запроса.
+        Если временной слот находится в прошлом (start < now), возвращается 400 (INVALID_REQUEST).
+      parameters:
+      - description: Данные для создания брони
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateBookingRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Бронь создана
+          schema:
+            $ref: '#/definitions/dto.CreateBookingResponse'
+        "400":
+          description: Неверный запрос
+        "401":
+          description: Не авторизован
+        "403":
+          description: Доступ запрещён (бронирование доступно только роли user)
+        "404":
+          description: Слот не найден
+        "409":
+          description: Слот уже занят
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Создать бронь на слот (только user). Опционально — запросить ссылку
+        на конференцию.
+      tags:
+      - Bookings
+  /bookings/list:
+    get:
+      description: |-
+        Доступно только роли admin.
+        Поддерживает пагинацию через параметры `page` и `pageSize`.
+        Оба параметра опциональны; значения по умолчанию: `page=1`, `pageSize=20`.
+        Максимальное значение `pageSize` — 100.“
+      parameters:
+      - default: 1
+        description: Номер страницы (начиная с 1). По умолчанию 1.
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 20
+        description: Количество записей на странице. По умолчанию 20, максимум 100.
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список всех броней
+          schema:
+            $ref: '#/definitions/dto.ListBookingsResponse'
+        "400":
+          description: Неверный запрос (некорректные параметры пагинации)
+        "401":
+          description: Не авторизован
+        "403":
+          description: Доступ запрещён (только admin)
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Список всех броней с пагинацией (только admin)
+      tags:
+      - Bookings
+  /bookings/my:
+    get:
+      description: |-
+        Доступно только роли user.
+        Возвращает брони пользователя, чей `user_id` содержится в JWT-токене.
+        Возвращаются только брони на будущие слоты (start >= now); брони на уже прошедшие слоты в ответ не включаются.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список броней текущего пользователя
+          schema:
+            $ref: '#/definitions/dto.ListMyBookingsResponse'
+        "401":
+          description: Не авторизован
+        "403":
+          description: Доступ запрещён (только user)
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Список броней текущего пользователя (только user)
+      tags:
+      - Bookings
+  /dummyLogin:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Выдаёт тестовый JWT для указанной роли (admin / user).
+        Для каждой роли возвращается **фиксированный UUID** пользователя:
+        один и тот же UUID для всех запросов с ролью admin и один и тот же UUID для роли user.
+        Это обеспечивает стабильность при тестировании сценариев, требующих проверки владельца брони.
+        JWT должен содержать как минимум `user_id` (UUID) и `role`.
+        Этот эндпоинт является **обязательным** и должен быть реализован в любом случае,
+        независимо от реализации `/register` и `/login`.
+        Принимает только допустимые значения роли: `admin` или `user`; иные значения — 400.
+      parameters:
+      - description: Роль
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.DummyLoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Тестовый токен
+        "400":
+          description: Неверный запрос (недопустимое значение роли)
+        "500":
+          description: Внутренняя ошибка сервера
+      summary: Получить тестовый JWT по роли (ОБЯЗАТЕЛЬНО). Доступен без авторизации.
+      tags:
+      - Auth
+  /login:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Авторизует пользователя по email и паролю, возвращает JWT.
+        Реализация этого эндпоинта является **дополнительным заданием**.
+        Для авторизации в рамках обязательной части используйте `/dummyLogin`.
+        Доступен без авторизации.
+      parameters:
+      - description: Учетные данные пользователя
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Успешная авторизация
+        "401":
+          description: Неверные учётные данные
+        "500":
+          description: Внутренняя ошибка сервера
+      summary: Авторизация по email и паролю (ДОПОЛНИТЕЛЬНОЕ ЗАДАНИЕ — необязательно)
+      tags:
+      - Auth
+  /register:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Создаёт нового пользователя и возвращает его данные.
+        Реализация этого эндпоинта является **дополнительным заданием**.
+        Для авторизации в рамках обязательной части используйте `/dummyLogin`.
+        Доступен без авторизации.
+      parameters:
+      - description: Данные для регистрации
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.RegisterUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Пользователь создан
+          schema:
+            $ref: '#/definitions/dto.RegisterUserResponse'
+        "400":
+          description: Неверный запрос или email уже занят
+        "500":
+          description: Внутренняя ошибка сервера
+      summary: Регистрация пользователя (ДОПОЛНИТЕЛЬНОЕ ЗАДАНИЕ — необязательно)
+      tags:
+      - Auth
+  /rooms/{roomId}/schedule/create:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Доступно только роли admin.
+        Расписание можно создать только один раз для каждой переговорки.
+        Поле `daysOfWeek` должно содержать значения от 1 до 7 (1=Пн, 7=Вс).
+        При передаче значений вне этого диапазона возвращается 400.
+      parameters:
+      - description: Идентификатор переговорки
+        format: uuid
+        in: path
+        name: roomId
+        required: true
+        type: string
+      - description: Данные расписания
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.ScheduleDTO'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Расписание сохранено
+          schema:
+            $ref: '#/definitions/dto.CreateScheduleResponse'
+        "400":
+          description: Неверный запрос (в т.ч. недопустимые значения daysOfWeek)
+        "401":
+          description: Не авторизован
+        "403":
+          description: Доступ запрещён (требуется роль admin)
+        "404":
+          description: Переговорка не найдена
+        "409":
+          description: Расписание для переговорки уже создано, изменение не допускается
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Создать расписание переговорки (только admin, только один раз). Длительность
+        слота 30 мин. После создания расписание изменить нельзя.
+      tags:
+      - Schedules
+  /rooms/{roomId}/slots/list:
+    get:
+      description: |-
+        Возвращает слоты, не занятые активной бронью, для указанной переговорки на указанную дату.
+        Все даты и время передаются и возвращаются в UTC.
+        Параметр `date` является обязательным; при его отсутствии возвращается 400.
+        Если у переговорки нет расписания — возвращается пустой список (переговорка считается всегда недоступной).
+      parameters:
+      - description: Идентификатор переговорки
+        format: uuid
+        in: path
+        name: roomId
+        required: true
+        type: string
+      - description: 'Дата в формате ISO 8601 (например: 2024-06-10). Обязательный
+          параметр; при отсутствии — 400.'
+        format: date
+        in: query
+        name: date
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список доступных слотов (не занятых активной бронью). Пустой
+            список, если у переговорки нет расписания или на эту дату нет слотов.
+          schema:
+            $ref: '#/definitions/dto.ListSlotsResponse'
+        "400":
+          description: Неверный запрос (отсутствует или некорректен параметр date)
+        "401":
+          description: Не авторизован
+        "404":
+          description: Переговорка не найдена
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Список доступных для бронирования слотов по переговорке и дате (admin
+        и user). Наиболее нагруженный эндпоинт.
+      tags:
+      - Slots
+  /rooms/create:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Данные для создания переговорки
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateRoomRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Переговорка создана
+          schema:
+            $ref: '#/definitions/dto.CreateRoomResponse'
+        "400":
+          description: Неверный запрос
+        "401":
+          description: Не авторизован
+        "403":
+          description: Доступ запрещён (требуется роль admin)
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Создать переговорку (только admin)
+      tags:
+      - Rooms
+  /rooms/list:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Список переговорок
+          schema:
+            $ref: '#/definitions/dto.ListRoomsResponse'
+        "401":
+          description: Не авторизован
+        "500":
+          description: Внутренняя ошибка сервера
+      security:
+      - BearerAuth: []
+      summary: Список переговорок (admin и user)
+      tags:
+      - Rooms
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

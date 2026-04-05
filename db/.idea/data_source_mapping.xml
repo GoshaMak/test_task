@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourcePerFileMappings">
+    <file url="file://$PROJECT_DIR$/init/001-schema.sql" value="65c3fb0f-de73-4c17-8ae5-ed3b72c655b4" />
+    <file url="file://$PROJECT_DIR$/init/002-indexes.sql" value="65c3fb0f-de73-4c17-8ae5-ed3b72c655b4" />
+  </component>
+</project>
